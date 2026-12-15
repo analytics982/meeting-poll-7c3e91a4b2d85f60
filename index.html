@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Meeting Time Poll</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--ink:#1d2433;--muted:#667085;--line:#e4e7ec;--ok:#12805c;--okbg:#e6f6ef;--no:#b42318;--nobg:#fdecea;--acc:#2f5bea}
+@media(prefers-color-scheme:dark){:root{--bg:#14171f;--card:#1c212c;--ink:#eef0f5;--muted:#9aa3b5;--line:#2d3444;--ok:#4ade9d;--okbg:#12352a;--no:#ff8a80;--nobg:#3d1f1d;--acc:#7d9bff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:28px 16px 60px}
+h1{font-size:24px;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+label.nm{display:block;font-weight:600;margin-bottom:6px}
+input[type=text]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--bg);color:var(--ink)}
+.day{font-weight:600;margin:18px 0 2px;color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.04em;display:flex;justify-content:space-between;align-items:center}
+.day button{font:12px inherit;text-transform:none;letter-spacing:0;border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:6px;padding:3px 8px;cursor:pointer}
+.slot{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.times{min-width:200px}
+.times b{display:block}
+.times span{color:var(--muted);font-size:13px}
+.btns{display:flex;gap:6px}
+.btns button{padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}
+.btns button.on-y{background:var(--okbg);border-color:var(--ok);color:var(--ok);font-weight:600}
+.btns button.on-n{background:var(--nobg);border-color:var(--no);color:var(--no);font-weight:600}
+.submit{width:100%;padding:12px;border:0;border-radius:10px;background:var(--acc);color:#fff;font:600 16px inherit;cursor:pointer;margin-top:12px}
+.submit:disabled{opacity:.5;cursor:default}
+.msg{margin-top:10px;font-size:14px;color:var(--muted)}
+.msg.err{color:var(--no)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:6px 6px;border-top:1px solid var(--line);text-align:center;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600;border-top:0}
+td.y{color:var(--ok);font-weight:700}td.n{color:var(--no);font-weight:700}td.u{color:var(--muted)}
+tr.all td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Pick the times that work</h1>
+<p class="sub">Mark each half-hour as <b>Works</b> or <b>Doesn't work</b>, then submit. Times are shown in Eastern (ET) and Pacific (PT).</p>
+
+<div class="card">
+  <label class="nm" for="name">Your name</label>
+  <input type="text" id="name" placeholder="e.g. Jocelyn Jackson" autocomplete="name">
+  <div id="slots"></div>
+  <button class="submit" id="submit" disabled>Submit my answers</button>
+  <div class="msg" id="msg"></div>
+</div>
+
+<div class="card">
+  <b>Responses</b>
+  <div class="msg" id="status">Loading responses…</div>
+  <div class="scroll"><table id="results"></table></div>
+</div>
+</main>
+
+<script>
+const ENDPOINT='https://script.google.com/macros/s/AKfycbyVXBEQut6l7BZ1LrXeGoy802X9rsPEBsD95SvpAXDIoDdFsEmQJeNsyEzalu9pESgfaA/exec';
+
+// Eastern-time ranges in minutes after midnight; split into 30-minute slots. PT = ET - 3h.
+const RANGES=[
+ {day:"Wed, Dec 16",d:"1216",s:13*60,e:13*60+30},
+ {day:"Wed, Dec 16",d:"1216",s:15*60+30,e:16*60+30},
+ {day:"Wed, Dec 16",d:"1216",s:17*60+30,e:18*60},
+ {day:"Thu, Dec 17",d:"1217",s:14*60+30,e:15*60},
+ {day:"Thu, Dec 17",d:"1217",s:15*60+30,e:18*60},
+ {day:"Fri, Dec 18",d:"1218",s:15*60,e:18*60},
+ {day:"Mon, Dec 21",d:"1221",s:14*60+45,e:15*60+45},
+ {day:"Mon, Dec 21",d:"1221",s:16*60+30,e:18*60}
+];
+function fmt(m){let h=Math.floor(m/60),mi=m%60,ap=h>=12?"PM":"AM";h=h%12||12;return h+":"+String(mi).padStart(2,"0")+" "+ap}
+const SLOTS=[];
+RANGES.forEach(r=>{for(let t=r.s;t+30<=r.e;t+=30){
+  SLOTS.push({id:r.d+"-"+t,day:r.day,et:fmt(t)+"–"+fmt(t+30),pt:fmt(t-180)+"–"+fmt(t+30-180)});
+}});
+
+const answers={};let rows=[];
+// A slot drops off the list once two people have said it doesn't work.
+const isDead=id=>rows.filter(r=>r.answers&&r.answers[id]==="n").length>=2;
+const live=()=>SLOTS.filter(s=>!isDead(s.id));
+function applyDead(){
+  document.querySelectorAll(".slot").forEach(r=>{r.style.display=isDead(r.dataset.id)?"none":""});
+  document.querySelectorAll(".day").forEach(d=>{d.style.display=live().some(s=>s.day===d.dataset.day)?"":"none"});
+  check();
+}
+const $=id=>document.getElementById(id);
+const configured=!/^PASTE_/.test(ENDPOINT);
+
+function buildForm(){
+  const box=$("slots");let last="",group=null;
+  SLOTS.forEach(s=>{
+    if(s.day!==last){
+      const d=document.createElement("div");d.className="day";d.dataset.day=s.day;
+      const sp=document.createElement("span");sp.textContent=s.day;d.appendChild(sp);
+      const day=s.day;
+      const b=document.createElement("button");b.textContent="All of this day works";
+      b.onclick=()=>{live().filter(x=>x.day===day).forEach(x=>{answers[x.id]="y";paint(x.id)});check()};
+      d.appendChild(b);box.appendChild(d);last=s.day;
+    }
+    const r=document.createElement("div");r.className="slot";r.dataset.id=s.id;
+    r.innerHTML='<div class="times"><b></b><span></span></div><div class="btns"><button data-v="y">Works</button><button data-v="n">Doesn\'t work</button></div>';
+    r.querySelector("b").textContent="ET "+s.et;
+    r.querySelector("span").textContent="PT "+s.pt;
+    r.querySelectorAll("button").forEach(b=>b.onclick=()=>{answers[s.id]=b.dataset.v;paint(s.id);check()});
+    box.appendChild(r);
+  });
+}
+function paint(id){
+  const r=document.querySelector('.slot[data-id="'+id+'"]');
+  r.querySelectorAll("button").forEach(b=>{b.className=answers[id]===b.dataset.v?(b.dataset.v==="y"?"on-y":"on-n"):""});
+}
+function check(){$("submit").disabled=!($("name").value.trim()&&live().every(s=>answers[s.id]))}
+$("name").oninput=check;
+
+function render(){
+  const t=$("results");t.textContent="";
+  if(!rows.length){$("status").textContent=configured?"No responses yet.":"Not connected to a response sheet yet.";return}
+  $("status").textContent=rows.length+" response"+(rows.length>1?"s":"")+". Highlighted rows work for everyone who has answered. Times that two people marked as not working are removed.";
+  const h=t.createTHead().insertRow();
+  ["Time (ET / PT)",...rows.map(r=>r.name),"All"].forEach(x=>{const c=document.createElement("th");c.textContent=x;h.appendChild(c)});
+  const tb=t.createTBody();
+  live().forEach(s=>{
+    const tr=tb.insertRow();let all=true;
+    tr.insertCell().textContent=s.day+" · "+s.et+" / "+s.pt;
+    rows.forEach(r=>{const c=tr.insertCell();const v=r.answers&&r.answers[s.id];
+      c.className=v==="y"?"y":v==="n"?"n":"u";c.textContent=v==="y"?"✓":v==="n"?"✗":"–";if(v!=="y")all=false});
+    const ca=tr.insertCell();ca.textContent=all?"✓":"";ca.className=all?"y":"u";
+    if(all)tr.className="all";
+  });
+}
+function pull(){
+  if(!configured)return render();
+  fetch(ENDPOINT).then(r=>r.json()).then(d=>{rows=Array.isArray(d)?d:[];applyDead();render()})
+    .catch(()=>{$("status").textContent="Couldn't load responses."});
+}
+
+$("submit").onclick=()=>{
+  const name=$("name").value.trim(),m=$("msg");m.className="msg";
+  if(!configured){m.className="msg err";m.textContent="Saving isn't set up yet.";return}
+  $("submit").disabled=true;m.textContent="Saving…";
+  // No Content-Type header: avoids a CORS preflight that Apps Script can't answer.
+  fetch(ENDPOINT,{method:"POST",body:JSON.stringify({name,answers})})
+    .then(r=>r.json()).then(j=>{
+      if(!j.ok)throw new Error("rejected");
+      m.textContent="Thanks, "+name+". Your answers are saved. Submit again with the same name to change them.";pull();
+    }).catch(()=>{m.className="msg err";m.textContent="Couldn't save. Please try again."})
+    .finally(check);
+};
+
+buildForm();pull();setInterval(pull,15000);
+</script>
+</body>
+</html>
