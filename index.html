@@ -78,9 +78,10 @@ RANGES.forEach(r=>{for(let t=r.s;t+30<=r.e;t+=30){
   SLOTS.push({id:r.d+"-"+t,day:r.day,et:fmt(t)+"–"+fmt(t+30),pt:fmt(t-180)+"–"+fmt(t+30-180)});
 }});
 
-const answers={};let rows=[];
+const answers={};let agg={total:0,slots:{}};
 // A slot drops off the list once two people have said it doesn't work.
-const isDead=id=>rows.filter(r=>r.answers&&r.answers[id]==="n").length>=2;
+const cnt=id=>agg.slots[id]||{y:0,n:0};
+const isDead=id=>cnt(id).n>=2;
 const live=()=>SLOTS.filter(s=>!isDead(s.id));
 function applyDead(){
   document.querySelectorAll(".slot").forEach(r=>{r.style.display=isDead(r.dataset.id)?"none":""});
@@ -118,23 +119,22 @@ $("name").oninput=check;
 
 function render(){
   const t=$("results");t.textContent="";
-  if(!rows.length){$("status").textContent=configured?"No responses yet.":"Not connected to a response sheet yet.";return}
-  $("status").textContent=rows.length+" response"+(rows.length>1?"s":"")+". Highlighted rows work for everyone who has answered. Times that two people marked as not working are removed.";
+  if(!agg.total){$("status").textContent=configured?"No responses yet.":"Not connected to a response sheet yet.";return}
+  $("status").textContent=agg.total+" response"+(agg.total>1?"s":"")+" so far. Names and individual answers are not shown. Highlighted rows work for everyone who has answered. Times that two people marked as not working are removed.";
   const h=t.createTHead().insertRow();
-  ["Time (ET / PT)",...rows.map(r=>r.name),"All"].forEach(x=>{const c=document.createElement("th");c.textContent=x;h.appendChild(c)});
+  ["Time (ET / PT)","Works","Doesn't work"].forEach(x=>{const c=document.createElement("th");c.textContent=x;h.appendChild(c)});
   const tb=t.createTBody();
   live().forEach(s=>{
-    const tr=tb.insertRow();let all=true;
+    const c=cnt(s.id),tr=tb.insertRow();
     tr.insertCell().textContent=s.day+" · "+s.et+" / "+s.pt;
-    rows.forEach(r=>{const c=tr.insertCell();const v=r.answers&&r.answers[s.id];
-      c.className=v==="y"?"y":v==="n"?"n":"u";c.textContent=v==="y"?"✓":v==="n"?"✗":"–";if(v!=="y")all=false});
-    const ca=tr.insertCell();ca.textContent=all?"✓":"";ca.className=all?"y":"u";
-    if(all)tr.className="all";
+    const y=tr.insertCell();y.textContent=c.y;y.className=c.y?"y":"u";
+    const n=tr.insertCell();n.textContent=c.n;n.className=c.n?"n":"u";
+    if(c.y===agg.total)tr.className="all";
   });
 }
 function pull(){
   if(!configured)return render();
-  fetch(ENDPOINT).then(r=>r.json()).then(d=>{rows=Array.isArray(d)?d:[];applyDead();render()})
+  fetch(ENDPOINT).then(r=>r.json()).then(d=>{agg=d&&d.slots?d:{total:0,slots:{}};applyDead();render()})
     .catch(()=>{$("status").textContent="Couldn't load responses."});
 }
 
