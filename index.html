@@ -78,18 +78,9 @@ tr.all td:first-child{box-shadow:inset 3px 0 0 var(--mvx-blue);border-radius:10p
 
 <script>
 const ENDPOINT='https://script.google.com/macros/s/AKfycbyVXBEQut6l7BZ1LrXeGoy802X9rsPEBsD95SvpAXDIoDdFsEmQJeNsyEzalu9pESgfaA/exec';
-
+const POLL='jan04-m4k8';
 // Eastern-time ranges in minutes after midnight; split into 30-minute slots. PT = ET - 3h.
-const RANGES=[
- {day:"Wed, Dec 16",d:"1216",s:13*60,e:13*60+30},
- {day:"Wed, Dec 16",d:"1216",s:15*60+30,e:16*60+30},
- {day:"Wed, Dec 16",d:"1216",s:17*60+30,e:18*60},
- {day:"Thu, Dec 17",d:"1217",s:14*60+30,e:15*60},
- {day:"Thu, Dec 17",d:"1217",s:15*60+30,e:18*60},
- {day:"Fri, Dec 18",d:"1218",s:15*60,e:18*60},
- {day:"Mon, Dec 21",d:"1221",s:14*60+45,e:15*60+45},
- {day:"Mon, Dec 21",d:"1221",s:16*60+30,e:18*60}
-];
+const RANGES=[{"day": "Mon, Jan 4", "d": "0104", "s": 1050, "e": 1230}, {"day": "Tue, Jan 5", "d": "0105", "s": 1050, "e": 1080}, {"day": "Tue, Jan 5", "d": "0105", "s": 1140, "e": 1230}, {"day": "Wed, Jan 6", "d": "0106", "s": 1050, "e": 1230}, {"day": "Thu, Jan 7", "d": "0107", "s": 1140, "e": 1230}, {"day": "Fri, Jan 8", "d": "0108", "s": 1050, "e": 1230}, {"day": "Tue, Jan 19", "d": "0119", "s": 1050, "e": 1230}, {"day": "Wed, Jan 20", "d": "0120", "s": 1050, "e": 1230}, {"day": "Thu, Jan 21", "d": "0121", "s": 1140, "e": 1230}, {"day": "Fri, Jan 22", "d": "0122", "s": 1050, "e": 1230}];
 function fmt(m){let h=Math.floor(m/60),mi=m%60,ap=h>=12?"PM":"AM";h=h%12||12;return h+":"+String(mi).padStart(2,"0")+" "+ap}
 const SLOTS=[];
 RANGES.forEach(r=>{for(let t=r.s;t+30<=r.e;t+=30){
@@ -98,6 +89,15 @@ RANGES.forEach(r=>{for(let t=r.s;t+30<=r.e;t+=30){
 
 const answers={};let agg={total:0,slots:{}};
 const cnt=id=>agg.slots[id]||{y:0,n:0};
+// Optional: drop a slot once DROP_AFTER people have said it doesn't work. 0 keeps every slot.
+const DROP_AFTER=0;
+const isDead=id=>DROP_AFTER>0&&cnt(id).n>=DROP_AFTER;
+const live=()=>SLOTS.filter(s=>!isDead(s.id));
+function applyDead(){
+  document.querySelectorAll(".slot").forEach(r=>{r.style.display=isDead(r.dataset.id)?"none":""});
+  document.querySelectorAll(".day").forEach(d=>{d.style.display=live().some(s=>s.day===d.dataset.day)?"":"none"});
+  check();
+}
 const $=id=>document.getElementById(id);
 const configured=!/^PASTE_/.test(ENDPOINT);
 
@@ -109,7 +109,7 @@ function buildForm(){
       const sp=document.createElement("span");sp.textContent=s.day;d.appendChild(sp);
       const day=s.day;
       const b=document.createElement("button");b.textContent="All of this day works";
-      b.onclick=()=>{SLOTS.filter(x=>x.day===day).forEach(x=>{answers[x.id]="y";paint(x.id)});check()};
+      b.onclick=()=>{live().filter(x=>x.day===day).forEach(x=>{answers[x.id]="y";paint(x.id)});check()};
       d.appendChild(b);box.appendChild(d);last=s.day;
     }
     const r=document.createElement("div");r.className="slot";r.dataset.id=s.id;
@@ -124,17 +124,17 @@ function paint(id){
   const r=document.querySelector('.slot[data-id="'+id+'"]');
   r.querySelectorAll("button").forEach(b=>{b.className=answers[id]===b.dataset.v?(b.dataset.v==="y"?"on-y":"on-n"):""});
 }
-function check(){$("submit").disabled=!($("name").value.trim()&&SLOTS.every(s=>answers[s.id]))}
+function check(){$("submit").disabled=!($("name").value.trim()&&live().every(s=>answers[s.id]))}
 $("name").oninput=check;
 
 function render(){
   const t=$("results");t.textContent="";
   if(!agg.total){$("status").textContent=configured?"No responses yet.":"Not connected to a response sheet yet.";return}
-  $("status").textContent=agg.total+" response"+(agg.total>1?"s":"")+" so far. Names and individual answers are not shown. Highlighted rows work for everyone who has answered.";
+  $("status").textContent=agg.total+" response"+(agg.total>1?"s":"")+" so far. Names and individual answers are not shown. Highlighted rows work for everyone who has answered."+(DROP_AFTER?" Times are removed once "+(DROP_AFTER===1?"1 person marks":DROP_AFTER+" people mark")+" them as not working.":"");
   const h=t.createTHead().insertRow();
   ["Time (ET / PT)","Works","Doesn't work"].forEach(x=>{const c=document.createElement("th");c.textContent=x;h.appendChild(c)});
   const tb=t.createTBody();
-  SLOTS.forEach(s=>{
+  live().forEach(s=>{
     const c=cnt(s.id),tr=tb.insertRow();
     tr.insertCell().textContent=s.day+" · "+s.et+" / "+s.pt;
     const y=tr.insertCell();y.textContent=c.y;y.className=c.y?"y":"u";
@@ -144,7 +144,7 @@ function render(){
 }
 function pull(){
   if(!configured)return render();
-  fetch(ENDPOINT).then(r=>r.json()).then(d=>{agg=d&&d.slots?d:{total:0,slots:{}};check();render()})
+  fetch(ENDPOINT+"?poll="+encodeURIComponent(POLL)).then(r=>r.json()).then(d=>{agg=d&&d.slots?d:{total:0,slots:{}};applyDead();render()})
     .catch(()=>{$("status").textContent="Couldn't load responses."});
 }
 
@@ -153,7 +153,7 @@ $("submit").onclick=()=>{
   if(!configured){m.className="msg err";m.textContent="Saving isn't set up yet.";return}
   $("submit").disabled=true;m.textContent="Saving…";
   // No Content-Type header: avoids a CORS preflight that Apps Script can't answer.
-  fetch(ENDPOINT,{method:"POST",body:JSON.stringify({name,answers})})
+  fetch(ENDPOINT,{method:"POST",body:JSON.stringify({poll:POLL,name,answers,slots:SLOTS})})
     .then(r=>r.json()).then(j=>{
       if(!j.ok)throw new Error("rejected");
       m.textContent="Thanks, "+name+". Your answers are saved. Submit again with the same name to change them.";pull();
