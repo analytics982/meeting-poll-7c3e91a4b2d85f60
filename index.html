@@ -32,9 +32,10 @@ input[type=text]:focus,button:focus-visible{outline:2px solid var(--accent);outl
 .times b{display:block;font-weight:600;color:var(--heading)}
 .times span{color:var(--text-muted);font-size:.86rem}
 .btns{display:flex;gap:6px}
-.btns button{padding:.5rem 1.1rem;border-radius:12px;border:1px solid var(--frame-line);background:#fff;color:var(--text-secondary);font:400 .95rem var(--font-sans);cursor:pointer;transition:background .2s,border-color .2s,color .2s}
+.btns button{white-space:nowrap;padding:.5rem 1.1rem;border-radius:12px;border:1px solid var(--frame-line);background:#fff;color:var(--text-secondary);font:400 .95rem var(--font-sans);cursor:pointer;transition:background .2s,border-color .2s,color .2s}
 .btns button:hover{border-color:var(--mvx-blue);color:var(--mvx-teal)}
 .btns button.on-y{background:var(--surface-soft);border-color:var(--success);color:var(--success);font-weight:600}
+.btns button.on-m{background:#FFF6D6;border-color:#B8890B;color:#6E5200;font-weight:600}
 .btns button.on-n{background:#FBECEA;border-color:var(--danger);color:var(--danger);font-weight:600}
 .submit{width:100%;padding:.95rem;border:0;border-radius:14px;background:var(--maverix-gradient);color:#fff;font:600 1.05rem var(--font-sans);cursor:pointer;margin-top:1.4rem;transition:filter .2s}
 .submit:hover:not(:disabled){filter:brightness(1.08)}
@@ -49,6 +50,20 @@ td.y{color:var(--success);font-weight:600}td.n{color:var(--danger);font-weight:6
 tr.all td{background:var(--surface-soft)}
 tr.all td:first-child{box-shadow:inset 3px 0 0 var(--mvx-blue);border-radius:10px 0 0 10px;font-weight:600;color:var(--heading)}
 .scroll{overflow-x:auto}
+.legend{font-size:.82rem;color:var(--text-muted);margin-top:.6rem;display:flex;flex-direction:column;gap:.35rem}
+.legend i,.nums i{font-style:normal;font-weight:600;border-radius:5px;color:#fff;padding:0 .3rem}
+i.y{background:#1F7A55}i.m{background:#F2C230;color:#2b2200!important}i.n{background:#B3301F}
+.legend em{display:inline-block;width:70px;height:.7rem;border-radius:4px;vertical-align:middle;background:linear-gradient(90deg,hsl(0,65%,80%),hsl(60,65%,69%),hsl(120,65%,58%))}
+table.cal{table-layout:fixed;border-collapse:separate;border-spacing:3px;margin-top:1rem}
+.cal th,.cal td,.cal th:first-child,.cal td:first-child{padding:0;border:0;text-align:center}
+.cal th span,.cal th b{display:block;font-size:.75rem;line-height:1.3}
+.cal th.tm{width:2.7rem;font-size:.72rem;font-weight:400;text-align:right;padding-right:2px}
+.cal td{height:2.6rem;border-radius:7px;vertical-align:middle}
+.cal td.off{background:repeating-linear-gradient(45deg,#f1f2f4 0 4px,#fff 4px 8px)}
+.cal td.best{box-shadow:inset 0 0 0 3px var(--heading)}
+.nums{display:flex;justify-content:center;gap:2px;flex-wrap:wrap;font-size:.72rem;line-height:1.5}
+.nums i{padding:0 .22rem;min-width:.95rem}
+@media (max-width:480px){.btns button{padding:.5rem .7rem}.card{padding:1rem .7rem 1.2rem}.cal{border-spacing:2px}.nums{gap:1px;font-size:.68rem}.nums i{padding:0 .1rem;min-width:.8rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -56,7 +71,7 @@ tr.all td:first-child{box-shadow:inset 3px 0 0 var(--mvx-blue);border-radius:10p
 <header class="hero"><div class="in">
 <div class="eyebrow">Scheduling</div>
 <h1>Maverix MAB Meeting</h1>
-<p class="sub">Mark each half-hour as <b>Works</b> or <b>Doesn't work</b>, then submit. Times are shown in Eastern (ET) and Pacific (PT).</p>
+<p class="sub">Mark each half-hour as <b>Works</b>, <b>If need be</b> or <b>Doesn't work</b>, then submit. Times are shown in Eastern (ET) and Pacific (PT).</p>
 </div></header>
 <main>
 
@@ -71,7 +86,11 @@ tr.all td:first-child{box-shadow:inset 3px 0 0 var(--mvx-blue);border-radius:10p
 <div class="card">
   <h2>Responses</h2>
   <div class="msg" id="status">Loading responses…</div>
-  <div class="scroll"><table id="results"></table></div>
+  <div id="legend" class="legend" hidden>
+    <span>Each block: <i class="y">Works</i> <i class="m">If need be</i> <i class="n">Doesn't work</i></span>
+    <span>Color: <em></em> low to high (Works = 1, If need be = 0.5, No = 0). Outlined = best.</span>
+  </div>
+  <div class="scroll" id="results"></div>
   <p class="msg"><a href="https://docs.google.com/spreadsheets/d/19NEOAymGDAw58DCL1vSZA1LinDBhODLakhxMaLChyco/edit" target="_blank" rel="noopener">Responses (organizer only)</a></p>
 </div>
 </main>
@@ -80,15 +99,15 @@ tr.all td:first-child{box-shadow:inset 3px 0 0 var(--mvx-blue);border-radius:10p
 const ENDPOINT='https://script.google.com/macros/s/AKfycbyVXBEQut6l7BZ1LrXeGoy802X9rsPEBsD95SvpAXDIoDdFsEmQJeNsyEzalu9pESgfaA/exec';
 const POLL='jan04-m4k8';
 // Eastern-time ranges in minutes after midnight; split into 30-minute slots. PT = ET - 3h.
-const RANGES=[{"day": "Mon, Jan 4", "d": "0104", "s": 1050, "e": 1230}, {"day": "Tue, Jan 5", "d": "0105", "s": 1050, "e": 1080}, {"day": "Tue, Jan 5", "d": "0105", "s": 1140, "e": 1230}, {"day": "Wed, Jan 6", "d": "0106", "s": 1050, "e": 1230}, {"day": "Thu, Jan 7", "d": "0107", "s": 1140, "e": 1230}, {"day": "Fri, Jan 8", "d": "0108", "s": 1050, "e": 1230}, {"day": "Tue, Jan 19", "d": "0119", "s": 1050, "e": 1230}, {"day": "Wed, Jan 20", "d": "0120", "s": 1050, "e": 1230}, {"day": "Thu, Jan 21", "d": "0121", "s": 1140, "e": 1230}, {"day": "Fri, Jan 22", "d": "0122", "s": 1050, "e": 1230}];
+const RANGES=[{"w": "2027-01-04", "day": "Mon, Jan 4", "d": "0104", "s": 1050, "e": 1230}, {"w": "2027-01-04", "day": "Tue, Jan 5", "d": "0105", "s": 1050, "e": 1080}, {"w": "2027-01-04", "day": "Tue, Jan 5", "d": "0105", "s": 1140, "e": 1230}, {"w": "2027-01-04", "day": "Wed, Jan 6", "d": "0106", "s": 1050, "e": 1230}, {"w": "2027-01-04", "day": "Thu, Jan 7", "d": "0107", "s": 1140, "e": 1230}, {"w": "2027-01-04", "day": "Fri, Jan 8", "d": "0108", "s": 1050, "e": 1230}, {"w": "2027-01-18", "day": "Tue, Jan 19", "d": "0119", "s": 1050, "e": 1230}, {"w": "2027-01-18", "day": "Wed, Jan 20", "d": "0120", "s": 1050, "e": 1230}, {"w": "2027-01-18", "day": "Thu, Jan 21", "d": "0121", "s": 1140, "e": 1230}, {"w": "2027-01-18", "day": "Fri, Jan 22", "d": "0122", "s": 1050, "e": 1230}];
 function fmt(m){let h=Math.floor(m/60),mi=m%60,ap=h>=12?"PM":"AM";h=h%12||12;return h+":"+String(mi).padStart(2,"0")+" "+ap}
 const SLOTS=[];
 RANGES.forEach(r=>{for(let t=r.s;t+30<=r.e;t+=30){
-  SLOTS.push({id:r.d+"-"+t,day:r.day,et:fmt(t)+"–"+fmt(t+30),pt:fmt(t-180)+"–"+fmt(t+30-180)});
+  SLOTS.push({id:r.d+"-"+t,day:r.day,week:r.w,start:t,et:fmt(t)+"–"+fmt(t+30),pt:fmt(t-180)+"–"+fmt(t+30-180)});
 }});
 
 const answers={};let agg={total:0,slots:{}};
-const cnt=id=>agg.slots[id]||{y:0,n:0};
+const cnt=id=>agg.slots[id]||{y:0,m:0,n:0};
 // Optional: drop a slot once DROP_AFTER people have said it doesn't work. 0 keeps every slot.
 const DROP_AFTER=0;
 const isDead=id=>DROP_AFTER>0&&cnt(id).n>=DROP_AFTER;
@@ -113,7 +132,7 @@ function buildForm(){
       d.appendChild(b);box.appendChild(d);last=s.day;
     }
     const r=document.createElement("div");r.className="slot";r.dataset.id=s.id;
-    r.innerHTML='<div class="times"><b></b><span></span></div><div class="btns"><button data-v="y">Works</button><button data-v="n">Doesn\'t work</button></div>';
+    r.innerHTML='<div class="times"><b></b><span></span></div><div class="btns"><button data-v="y">Works</button><button data-v="m">If need be</button><button data-v="n">Doesn\'t work</button></div>';
     r.querySelector("b").textContent="ET "+s.et;
     r.querySelector("span").textContent="PT "+s.pt;
     r.querySelectorAll("button").forEach(b=>b.onclick=()=>{answers[s.id]=b.dataset.v;paint(s.id);check()});
@@ -122,24 +141,39 @@ function buildForm(){
 }
 function paint(id){
   const r=document.querySelector('.slot[data-id="'+id+'"]');
-  r.querySelectorAll("button").forEach(b=>{b.className=answers[id]===b.dataset.v?(b.dataset.v==="y"?"on-y":"on-n"):""});
+  r.querySelectorAll("button").forEach(b=>{b.className=answers[id]===b.dataset.v?("on-"+b.dataset.v):""});
 }
 function check(){$("submit").disabled=!($("name").value.trim()&&live().every(s=>answers[s.id]))}
 $("name").oninput=check;
 
+function score(c){return agg.total?(c.y+.5*(c.m||0))/agg.total:0}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
 function render(){
-  const t=$("results");t.textContent="";
+  const box=$("results");box.textContent="";
+  $("legend").hidden=!agg.total;
   if(!agg.total){$("status").textContent=configured?"No responses yet.":"Not connected to a response sheet yet.";return}
-  $("status").textContent=agg.total+" response"+(agg.total>1?"s":"")+" so far. Names and individual answers are not shown. Highlighted rows work for everyone who has answered."+(DROP_AFTER?" Times are removed once "+(DROP_AFTER===1?"1 person marks":DROP_AFTER+" people mark")+" them as not working.":"");
-  const h=t.createTHead().insertRow();
-  ["Time (ET / PT)","Works","Doesn't work"].forEach(x=>{const c=document.createElement("th");c.textContent=x;h.appendChild(c)});
-  const tb=t.createTBody();
-  live().forEach(s=>{
-    const c=cnt(s.id),tr=tb.insertRow();
-    tr.insertCell().textContent=s.day+" · "+s.et+" / "+s.pt;
-    const y=tr.insertCell();y.textContent=c.y;y.className=c.y?"y":"u";
-    const n=tr.insertCell();n.textContent=c.n;n.className=c.n?"n":"u";
-    if(c.y===agg.total)tr.className="all";
+  $("status").textContent=agg.total+" response"+(agg.total>1?"s":"")+" so far. Names and individual answers are not shown."+(DROP_AFTER?" Times are removed once "+(DROP_AFTER===1?"1 person marks":DROP_AFTER+" people mark")+" them as not working.":"");
+  const shown=live(),best=Math.max(0,...shown.map(s=>score(cnt(s.id))));
+  [...new Set(shown.map(s=>s.week))].forEach(w=>{
+    const slots=shown.filter(s=>s.week===w),days=[...new Set(slots.map(s=>s.day))],times=[...new Set(slots.map(s=>s.start))].sort((a,b)=>a-b);
+    const t=el("table","cal"),h=t.createTHead().insertRow();
+    h.appendChild(el("th","tm","ET"));
+    days.forEach(d=>{const [wd,date]=d.split(", "),th=el("th");th.append(el("span","",wd),el("b","",date));h.appendChild(th)});
+    const tb=t.createTBody();
+    times.forEach(m=>{
+      const tr=tb.insertRow(),th=el("th","tm",fmt(m).replace(/ [AP]M/,""));th.title="PT "+fmt(m-180);tr.appendChild(th);
+      days.forEach(d=>{
+        const td=tr.insertCell(),s=slots.find(x=>x.day===d&&x.start===m);
+        if(!s){td.className="off";return}
+        const c=cnt(s.id),v=score(c);
+        td.style.background="hsl("+Math.round(v*120)+",65%,"+Math.round(80-v*22)+"%)";
+        if(best>0&&v===best)td.className="best";
+        const label=d+", "+s.et+" ET: "+c.y+" works, "+(c.m||0)+" if need be, "+c.n+" doesn't work";
+        td.title=label;td.setAttribute("aria-label",label);
+        const n=el("div","nums");n.append(el("i","y",c.y),el("i","m",c.m||0),el("i","n",c.n));td.appendChild(n);
+      });
+    });
+    box.appendChild(t);
   });
 }
 function pull(){
