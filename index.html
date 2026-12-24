@@ -53,18 +53,20 @@ tr.all td:first-child{box-shadow:inset 3px 0 0 var(--mvx-blue);border-radius:10p
 .legend{font-size:.82rem;color:var(--text-muted);margin-top:.6rem;display:flex;flex-direction:column;gap:.35rem}
 .legend i,.nums i{font-style:normal;font-weight:600;border-radius:5px;color:#fff;padding:0 .3rem}
 i.y{background:#1F7A55}i.m{background:#F2C230;color:#2b2200!important}i.n{background:#B3301F}
-.legend em{display:inline-block;width:70px;height:.7rem;border-radius:4px;vertical-align:middle;background:linear-gradient(90deg,hsl(0,65%,80%),hsl(60,65%,69%),hsl(120,65%,58%))}
-table.cal{table-layout:fixed;border-collapse:separate;border-spacing:3px;margin-top:1rem}
+.legend em{display:inline-block;width:70px;height:.7rem;border-radius:4px;vertical-align:middle;background:linear-gradient(90deg,#fff,#276F8B);border:1px solid #d9dee3}
+table.cal{width:auto;margin:1rem auto 0;border-collapse:separate;border-spacing:3px}
 .cal th,.cal td,.cal th:first-child,.cal td:first-child{padding:0;border:0;text-align:center}
+.cal th:not(.tm){width:2.75rem;min-width:2.75rem}
 .cal th span,.cal th b{display:block;font-size:.75rem;line-height:1.3}
-.cal th.tm{width:2.7rem;font-size:.72rem;font-weight:400;text-align:right;padding-right:2px}
-.cal td{height:2.6rem;border-radius:7px;vertical-align:middle}
+.cal th.tm{white-space:nowrap;font-size:.68rem;font-weight:400;text-align:right;padding-right:2px}
+.cal td{height:2.6rem;border-radius:7px;vertical-align:middle;box-shadow:inset 0 0 0 1px #d9dee3}
 .cal td.off{background:repeating-linear-gradient(45deg,#f1f2f4 0 4px,#fff 4px 8px)}
-.cal td.best{box-shadow:inset 0 0 0 3px var(--heading)}
-.nums{display:flex;justify-content:center;gap:2px;flex-wrap:wrap;font-size:.72rem;line-height:1.5}
-.nums i{padding:0 .22rem;min-width:.95rem}
-@media (max-width:480px){.btns button{padding:.5rem .7rem}.card{padding:1rem .7rem 1.2rem}.cal{border-spacing:2px}.nums{gap:1px;font-size:.68rem}.nums i{padding:0 .1rem;min-width:.8rem}}
+.cal td.best{box-shadow:inset 0 0 0 3px #0d2630}
+.nums{display:flex;justify-content:center;gap:1px;font-size:.68rem;line-height:1.5}
+.nums i{padding:0 .1rem;min-width:.82rem;box-shadow:0 0 0 1px #fff}
+@media (max-width:480px){.btns button{padding:.5rem .7rem}.card{padding:1rem .5rem 1.2rem}.cal{border-spacing:2px}.cal th.tm{font-size:.62rem}.cal th:not(.tm){width:2.7rem;min-width:2.7rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:370px){.cal th:not(.tm){width:2.5rem;min-width:2.5rem}.cal th.tm{font-size:.58rem}.nums i{min-width:.75rem;padding:0 .05rem}}
 </style>
 </head>
 <body>
@@ -152,21 +154,21 @@ function render(){
   const box=$("results");box.textContent="";
   $("legend").hidden=!agg.total;
   if(!agg.total){$("status").textContent=configured?"No responses yet.":"Not connected to a response sheet yet.";return}
-  $("status").textContent=agg.total+" response"+(agg.total>1?"s":"")+" so far. Names and individual answers are not shown."+(DROP_AFTER?" Times are removed once "+(DROP_AFTER===1?"1 person marks":DROP_AFTER+" people mark")+" them as not working.":"");
+  $("status").textContent=agg.total+" response"+(agg.total>1?"s":"")+" so far."+(DROP_AFTER?" Times are removed once "+(DROP_AFTER===1?"1 person marks":DROP_AFTER+" people mark")+" them as not working.":"");
   const shown=live(),best=Math.max(0,...shown.map(s=>score(cnt(s.id))));
   [...new Set(shown.map(s=>s.week))].forEach(w=>{
     const slots=shown.filter(s=>s.week===w),days=[...new Set(slots.map(s=>s.day))],times=[...new Set(slots.map(s=>s.start))].sort((a,b)=>a-b);
     const t=el("table","cal"),h=t.createTHead().insertRow();
-    h.appendChild(el("th","tm","ET"));
+    h.appendChild(el("th","tm","ET/PT"));
     days.forEach(d=>{const [wd,date]=d.split(", "),th=el("th");th.append(el("span","",wd),el("b","",date));h.appendChild(th)});
     const tb=t.createTBody();
     times.forEach(m=>{
-      const tr=tb.insertRow(),th=el("th","tm",fmt(m).replace(/ [AP]M/,""));th.title="PT "+fmt(m-180);tr.appendChild(th);
+      const tr=tb.insertRow(),short=x=>fmt(x).replace(" ","").toLowerCase(),th=el("th","tm",short(m)+"/"+short(m-180));tr.appendChild(th);
       days.forEach(d=>{
         const td=tr.insertCell(),s=slots.find(x=>x.day===d&&x.start===m);
         if(!s){td.className="off";return}
         const c=cnt(s.id),v=score(c);
-        td.style.background="hsl("+Math.round(v*120)+",65%,"+Math.round(80-v*22)+"%)";
+        td.style.background="rgb("+[[255,39],[255,111],[255,139]].map(([a,b])=>Math.round(a+(b-a)*v)).join(",")+")";
         if(best>0&&v===best)td.className="best";
         const label=d+", "+s.et+" ET: "+c.y+" works, "+(c.m||0)+" if need be, "+c.n+" doesn't work";
         td.title=label;td.setAttribute("aria-label",label);
